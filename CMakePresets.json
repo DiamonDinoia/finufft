@@ -30,10 +30,10 @@
     {
       "name": "dev-ducc",
       "displayName": "Developer + DUCC0 FFT",
-      "description": "Same as 'dev' but selects DUCC0 instead of FFTW.",
+      "description": "Same as 'dev' but defaults to DUCC0 instead of FFTW.",
       "inherits": "dev",
       "cacheVariables": {
-        "FINUFFT_USE_DUCC0": "ON"
+        "FINUFFT_FFT_DEFAULT": "DUCC"
       }
     },
     {
@@ -167,7 +167,7 @@
         "FINUFFT_BUILD_MATLAB": "ON",
         "FINUFFT_MATLAB_INSTALL": "ON",
         "FINUFFT_BUILD_FORTRAN": "ON",
-        "FINUFFT_USE_DUCC0": "ON",
+        "FINUFFT_FFT_DEFAULT": "DUCC",
         "FINUFFT_USE_SANITIZERS": "OFF"
       }
     }

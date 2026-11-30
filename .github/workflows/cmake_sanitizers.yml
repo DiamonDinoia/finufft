@@ -37,7 +37,7 @@ jobs:
       - name: Download dependencies in cache
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          cmake -S . -B ./build -DFINUFFT_USE_DUCC0=ON -DCPM_SOURCE_CACHE="cpm"
+          cmake -S . -B ./build -DFINUFFT_FFT=DUCC -DCPM_SOURCE_CACHE="cpm"
       - name: Cache dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

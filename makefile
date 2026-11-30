@@ -112,7 +112,7 @@ ifeq ($(FFT),DUCC)
 # FINUFFT's switchable FFT done via this compile directive...
   CXXFLAGS += -DFINUFFT_USE_DUCC0
 # tell Python skbuild also to use DUCC (note wrapping in quotes)...
-  PY_CMAKE_ARGS := "-DFINUFFT_USE_DUCC0=ON"
+  PY_CMAKE_ARGS := "-DFINUFFT_FFT=DUCC"
 else
 # link against FFTW3 single-threaded (leaves DUCC_OBJS and DUCC_SETUP undef)
   LIBSFFT += -l$(FFTWNAME) -l$(FFTWNAME)f

@@ -65,13 +65,13 @@ jobs:
         run: |
           cmake -S . -B ./build -DCPM_SOURCE_CACHE="cpm"
           rm -rf build
-          cmake -S . -B ./build -DFINUFFT_USE_DUCC0=ON -DCPM_SOURCE_CACHE="cpm"
+          cmake -S . -B ./build -DFINUFFT_FFT=DUCC -DCPM_SOURCE_CACHE="cpm"
       - name: Download dependencies in cache (Windows)
         if: steps.cache.outputs.cache-hit != 'true' && runner.os != 'Linux'
         run: |
           cmake -S . -B build -DCPM_SOURCE_CACHE="cpm"
           rm build -r -force
-          cmake -S . -B build -DFINUFFT_USE_DUCC0=ON -DCPM_SOURCE_CACHE="cpm"
+          cmake -S . -B build -DFINUFFT_FFT=DUCC -DCPM_SOURCE_CACHE="cpm"
       - name: Cache dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -221,9 +221,9 @@ jobs:
           build_type="RelWithDebInfo"
 
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            configs=("ducc_fft=On")
+            configs=("fft=DUCC")
           else
-            configs=("ducc_fft=On" "ducc_fft=Off")
+            configs=("fft=DUCC" "fft=FFTW")
           fi
 
           if [[ "${{ matrix.toolchain }}" == "msvc" ]]; then
@@ -252,7 +252,7 @@ jobs:
               cmake --preset dev -B "$build_dir" \
                 -DCMAKE_BUILD_TYPE=$build_type \
                 -DFINUFFT_ARCH_FLAGS="$arch" \
-                -DFINUFFT_USE_DUCC0=$ducc_fft \
+                -DFINUFFT_FFT=$fft \
                 -DFINUFFT_USE_SANITIZERS=OFF \
                 -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
 
@@ -263,7 +263,7 @@ jobs:
                 --verbose \
                 -C cmake.define.CMAKE_BUILD_TYPE=$build_type \
                 -C cmake.define.FINUFFT_ARCH_FLAGS="$arch" \
-                -C cmake.define.FINUFFT_USE_DUCC0=$ducc_fft \
+                -C cmake.define.FINUFFT_FFT=$fft \
                 -C cmake.define.CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded \
                 python/finufft
 
@@ -316,7 +316,7 @@ jobs:
           # Build and install FINUFFT to a staging prefix.
           cmake -S . -B _build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DFINUFFT_USE_DUCC0=ON \
+            -DFINUFFT_FFT=DUCC \
             -DFINUFFT_STATIC_LINKING=$static \
             -DFINUFFT_ENABLE_INSTALL=ON \
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded

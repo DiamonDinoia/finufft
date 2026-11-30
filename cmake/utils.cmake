@@ -100,9 +100,7 @@ endfunction()
 
 function(finufft_link_test target)
     target_link_libraries(${target} PRIVATE finufft::finufft finufft_common)
-    if(FINUFFT_USE_DUCC0)
-        target_compile_definitions(${target} PRIVATE FINUFFT_USE_DUCC0)
-    endif()
+    target_compile_definitions(${target} PRIVATE ${FINUFFT_FFT_DEFINE})
     if(FINUFFT_USE_OPENMP)
         # Keep test compile behavior aligned with finufft library settings.
         target_link_libraries(${target} PRIVATE OpenMP::OpenMP_C OpenMP::OpenMP_CXX)

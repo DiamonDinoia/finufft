@@ -26,6 +26,7 @@ vectorization issues.
     * `DUCC0 FFT <https://gitlab.mpcdf.mpg.de/mtr/ducc>`_ (which is automatically installed into the ``deps`` subdirectory by CMake or GNU make).
 
   Both are available in either CMake or GNU make build routes. Currently FFTW3 is the default in both routes, since DUCC0 is new as of FINUFFT v2.3 and not as well tested. DUCC0 is from the same author as `PocketFFT <https://gitlab.mpcdf.mpg.de/mtr/pocketfft>`_ (used, for instance, by `scipy <https://scipy.org/>`_); however, DUCC0 FFT is more optimized than PocketFFT. Choosing DUCC0 also exploits the block-sparsity structure in 2D and 3D transforms, and is generally faster than FFTW3 in those cases. In 1D, the relative speed of FFTW3 and DUCC0 varies depending on `N` and the batch size. DUCC0 has no plan stage, whereas FFTW3 requires a plan stage. Some idea of their relative performance can be found in `this discussion <https://github.com/flatironinstitute/finufft/pull/463#issuecomment-2223988300>`_. We encourage the power user to try switching to DUCC to see if it is faster in their setting.
+  The old ``-DFINUFFT_USE_DUCC0=ON`` still works, as a deprecated alias of ``-DFINUFFT_FFT=DUCC``.
 
 .. include:: _generated/platforms.rst
 
@@ -712,7 +713,7 @@ the install script live next to the package they build, in ``python/finufft``:
    :language: yaml
 
 ``pip install .`` builds this checkout, not the PyPI package. Add
-``--config-settings=cmake.define.FINUFFT_USE_DUCC0=ON`` to the script's ``pip install``
+``--config-settings=cmake.define.FINUFFT_FFT=DUCC`` to the script's ``pip install``
 line to use the bundled DUCC0 FFT instead of FFTW. This recipe is from
 `@remy-abergel <https://github.com/flatironinstitute/finufft/discussions/649#discussioncomment-12969277>`_
 (issue #668). The GPU package follows the same pattern; see :ref:`install_gpu`.

@@ -21,7 +21,7 @@ set(FORTRAN_EXAMPLES
 # Notes: all these need single-prec versions.
 
 # see end for reason for this
-if(NOT FINUFFT_USE_DUCC0)
+if(FINUFFT_FFT STREQUAL "FFTW")
     list(APPEND FORTRAN_EXAMPLES guru1d1)
 endif()
 
