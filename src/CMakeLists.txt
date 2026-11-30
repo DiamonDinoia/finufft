@@ -8,6 +8,8 @@ set(FINUFFT_FFTW_LIBRARIES)
 include(setupXSIMD)
 if(FINUFFT_FFT STREQUAL "DUCC")
     include(setupDUCC)
+elseif(FINUFFT_FFT STREQUAL "ADMIRAL")
+    include(setupAdmiral)
 else()
     include(setupFFTW)
 endif()
@@ -103,7 +105,7 @@ if(FINUFFT_USE_OPENMP)
     endif()
 endif()
 
-# For a STATIC build, finufft.a bundles the FFT library built here (DUCC0 or a
+# For a STATIC build, finufft.a bundles the FFT library built here (DUCC0, admiral or a
 # downloaded FFTW) but not finufft_common or a system FFTW, so an installed consumer
 # links those through the install interface and the finufftTargets export. (A SHARED
 # build bakes everything in.) xsimd is header-only and never needed downstream.
@@ -112,8 +114,8 @@ if(FINUFFT_STATIC_LINKING)
     foreach(lib IN LISTS FINUFFT_FFT_BUNDLE)
         target_sources(finufft PRIVATE $<TARGET_OBJECTS:${lib}>)
     endforeach()
-    # DUCC0 threads through std::thread without OpenMP.
-    if(FINUFFT_FFT STREQUAL "DUCC" AND NOT OpenMP_CXX_FOUND)
+    # DUCC0 threads through std::thread without OpenMP; admiral always does.
+    if((FINUFFT_FFT STREQUAL "DUCC" AND NOT OpenMP_CXX_FOUND) OR FINUFFT_FFT STREQUAL "ADMIRAL")
         find_package(Threads REQUIRED)
         target_link_libraries(finufft PRIVATE Threads::Threads)
     endif()

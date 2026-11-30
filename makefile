@@ -16,6 +16,7 @@
 # Windows compatibility, jonas-kr, Sep '20.
 # XSIMD dependency, Marco Barbone, June 2024.
 # DUCC optional dependency to replace FFTW3. Barnett/Lu, 8/6/24.
+# admiral optional dependency to replace FFTW3. Barbone, 11/24/26.
 
 # Compiler (CXX), and linking from C, fortran. We use GCC by default...
 CXX = g++
@@ -90,6 +91,33 @@ DUCC_SRC := $(DUCC_DIR)/src/ducc0
 # for DUCC objects compile only (not our objects)...
 DUCC_CXXFLAGS := -fPIC -std=c++17 -ffast-math $(CXXFLAGS)
 
+# admiral optional dependency repo; its CMake build makes libadmiral.a
+ADMIRAL_URL := https://github.com/DiamonDinoia/admiral.git
+# the admiral pin and its C++ standard live in one place (cmake/admiralPin.cmake),
+# so the make path and the CMake path cannot drift apart
+ADMIRAL_PIN_CMAKE := cmake/admiralPin.cmake
+ADMIRAL_VERSION := $(shell sed -n 's/^set(ADMIRAL_PIN_REVISION "\([^"]*\)").*/\1/p' $(ADMIRAL_PIN_CMAKE))
+ADMIRAL_CXX_STANDARD := $(shell sed -n 's/^set(ADMIRAL_PIN_CXX_STANDARD \([0-9]*\)).*/\1/p' $(ADMIRAL_PIN_CMAKE))
+# an empty extraction must stop make here, not reach the nested configure
+ifeq ($(strip $(ADMIRAL_VERSION)),)
+$(error empty ADMIRAL_PIN_REVISION extracted from $(ADMIRAL_PIN_CMAKE))
+endif
+ifeq ($(strip $(ADMIRAL_CXX_STANDARD)),)
+$(error empty ADMIRAL_PIN_CXX_STANDARD extracted from $(ADMIRAL_PIN_CMAKE))
+endif
+ADMIRAL_DIR := $(DEPS_ROOT)/admiral
+ADMIRAL_BUILD := $(ADMIRAL_DIR)/build
+ADMIRAL_LIB := $(ADMIRAL_BUILD)/src/libadmiral.a
+# admiral objects extracted from ADMIRAL_LIB, so libfinufft.a can bundle them
+ADMIRAL_OBJDIR := $(ADMIRAL_BUILD)/objs
+# cookie keyed on the pin and on ADMIRAL_CFGKEY (effective toolchain and flags), so a
+# change of any of them reruns the fetch and build; deferred expansion because the key
+# is computed after make.inc and the flag blocks
+ADMIRAL_COOKIE = $(ADMIRAL_OBJDIR)/.finufft_has_admiral-$(ADMIRAL_VERSION)-$(ADMIRAL_CFGKEY)
+ADMIRAL_CMAKE_FLAGS := -DCMAKE_BUILD_TYPE=Release -DADM_CXX_STANDARD=$(ADMIRAL_CXX_STANDARD) \
+		  -DADM_BUILD_TESTS=OFF -DADM_BUILD_BENCHMARKS=OFF -DADM_BUILD_EXAMPLES=OFF \
+		  -DADM_ENABLE_WARNINGS_AS_ERRORS=OFF
+
 # absolute path of this makefile, ie FINUFFT's top-level directory...
 FINUFFT = $(dir $(realpath $(firstword $(MAKEFILE_LIST))))
 
@@ -113,6 +141,15 @@ ifeq ($(FFT),DUCC)
   CXXFLAGS += -DFINUFFT_USE_DUCC0
 # tell Python skbuild also to use DUCC (note wrapping in quotes)...
   PY_CMAKE_ARGS := "-DFINUFFT_FFT=DUCC"
+else ifeq ($(FFT),ADMIRAL)
+  # deferred like the cookie it names: ADMIRAL_CFGKEY is not final yet
+  ADMIRAL_SETUP = $(ADMIRAL_COOKIE)
+  ADMIRAL_ARCOBJS := $(ADMIRAL_OBJDIR)/*.o
+  INCL += -I$(ADMIRAL_DIR)/include
+  CXXFLAGS += -DFINUFFT_USE_ADMIRAL
+  # admiral runs its own std::thread pool
+  LIBSFFT += -lpthread
+  PY_CMAKE_ARGS := "-DFINUFFT_FFT=ADMIRAL"
 else
 # link against FFTW3 single-threaded (leaves DUCC_OBJS and DUCC_SETUP undef)
   LIBSFFT += -l$(FFTWNAME) -l$(FFTWNAME)f
@@ -141,10 +178,14 @@ ifneq ($(OMP),OFF)
   LIBS += $(OMPLIBS)
   LIBSFFT += $(OMPLIBS)
 # fftw3 multithreaded libs...
-  ifneq ($(FFT),DUCC)
+  ifeq ($(filter DUCC ADMIRAL,$(FFT)),)
     LIBSFFT += -l$(FFTWNAME)_$(FFTWOMPSUFFIX) -l$(FFTWNAME)f_$(FFTWOMPSUFFIX)
   endif
 endif
+
+# fingerprint of what the admiral nested build receives (compilers, flags), keyed into
+# its build stamp so a toolchain or flag change rebuilds it
+ADMIRAL_CFGKEY := $(shell printf '%s' "$(CC) $(CXX) $(CFLAGS) $(CXXFLAGS) $(LDFLAGS) $(ADMIRAL_CMAKE_FLAGS)" | cksum | cut -d' ' -f1)
 
 # name & location of shared library we're building...
 LIBNAME = libfinufft
@@ -202,6 +243,7 @@ usage:
 	@echo "Make options:"
 	@echo " 'make [task] OMP=OFF' for single-threaded (no refs to OpenMP)"
 	@echo " 'make [task] FFT=DUCC' for DUCC0 FFT (otherwise uses FFTW3)"
+	@echo " 'make [task] FFT=ADMIRAL' for admiral FFT (needs cmake)"
 	@echo " 'make [task] LTO=OFF' disable link time optimization"
 	@echo " You must at least 'make objclean' before changing such options!"
 	@echo ""
@@ -237,23 +279,27 @@ src/spreadinterp.o: src/spreadinterp.cpp include/finufft/spreadinterp.hpp includ
 # files, so make sure we install xsimd before we process any of those files.
 include/finufft/plan.hpp: $(XSIMD_DIR)/include/xsimd/xsimd.hpp $(POET_DIR)/include/poet/poet.hpp
 
-# src/fft.cpp includes ducc headers, so under make -j clone ducc first (no-op for FFTW).
-src/fft.o: $(DUCC_SETUP)
+# src/fft.cpp includes ducc or admiral headers, so under make -j fetch them first
+# (no-op for FFTW).
+src/fft.o: $(DUCC_SETUP) $(ADMIRAL_SETUP)
 
 # lib -----------------------------------------------------------------------
 # build library with double/single prec both bundled in...
 lib: $(STATICLIB) $(DYNLIB)
-$(STATICLIB): $(OBJS)
-	ar rcs $(STATICLIB) $(OBJS)
+# (the shell expands ADMIRAL_ARCOBJS; it is empty unless FFT=ADMIRAL)
+$(STATICLIB): $(OBJS) $(ADMIRAL_SETUP)
+# ar rcs keeps members that are no longer inputs, so start from no archive
+	rm -f $(STATICLIB)
+	ar rcs $(STATICLIB) $(OBJS) $(ADMIRAL_ARCOBJS)
 ifeq ($(OMP),OFF)
 	@echo "$(STATICLIB) built, single-thread version"
 else
 	@echo "$(STATICLIB) built, multithreaded version"
 endif
-$(DYNLIB): $(OBJS)
+$(DYNLIB): $(OBJS) $(ADMIRAL_SETUP)
 # using *absolute* path in the -o here is needed to make portable executables
 # when compiled against it, in mac OSX, strangely...
-	$(CXX) -shared ${LDFLAGS} $(OMPFLAGS) $(OBJS) -o $(ABSDYNLIB) $(LIBSFFT)
+	$(CXX) -shared ${LDFLAGS} $(OMPFLAGS) $(OBJS) $(ADMIRAL_ARCOBJS) -o $(ABSDYNLIB) $(LIBSFFT)
 ifeq ($(OMP),OFF)
 	@echo "$(DYNLIB) built, single-thread version"
 else
@@ -392,7 +438,7 @@ test/testutilsf: test/testutils.cpp $(SOBJS)
 # make sure all double-prec test executables ready for testing
 CPPTESTS := $(basename $(wildcard test/*.cpp))
 # kill off FFTW-specific tests if it's not the FFT we build with...
-ifeq ($(FFT),DUCC)
+ifneq ($(filter DUCC ADMIRAL,$(FFT)),)
   CPPTESTS := $(filter-out $(basename $(wildcard test/*fftw*.cpp)),$(CPPTESTS))
 endif
 # kill off tests demanding multithreading if single-thread build...
@@ -643,7 +689,25 @@ $(DUCC_SRCS): %.cc: $(DUCC_SETUP)
 $(DUCC_OBJS): %.o: %.cc
 	$(CXX) -c $(DUCC_CXXFLAGS) $(DUCC_INCL) $< -o $@
 
-setup: $(XSIMD_DIR)/include/xsimd/xsimd.hpp $(POET_DIR)/include/poet/poet.hpp $(DUCC_SETUP)
+# download and build admiral, then extract its objects... (only used if FFT=ADMIRAL)
+# admiral reuses deps/xsimd and fetches its own pinned poet.
+$(ADMIRAL_COOKIE): $(XSIMD_DIR)/include/xsimd/xsimd.hpp
+	mkdir -p $(DEPS_ROOT)
+	@echo "Checking admiral external dependency..."
+	$(call clone_repo,$(ADMIRAL_URL),$(ADMIRAL_VERSION),$(ADMIRAL_DIR))
+	rm -rf $(ADMIRAL_BUILD)   # a stale CMakeCache would keep the old compiler and flags
+	cmake -S $(ADMIRAL_DIR) -B $(ADMIRAL_BUILD) $(ADMIRAL_CMAKE_FLAGS) \
+	      -DCMAKE_CXX_COMPILER=$(CXX) -DCMAKE_C_COMPILER=$(CC) \
+	      -DCMAKE_C_FLAGS="$(CFLAGS)" -DCMAKE_CXX_FLAGS="$(CXXFLAGS)" \
+	      -DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS)" \
+	      -DCPM_xsimd_SOURCE=$(abspath $(XSIMD_DIR))
+	cmake --build $(ADMIRAL_BUILD) --target admiral_static
+	rm -rf $(ADMIRAL_OBJDIR) && mkdir -p $(ADMIRAL_OBJDIR)
+	cd $(ADMIRAL_OBJDIR) && ar x $(abspath $(ADMIRAL_LIB))
+	touch $(ADMIRAL_COOKIE)
+	@echo "admiral built in $(ADMIRAL_BUILD)"
+
+setup: $(XSIMD_DIR)/include/xsimd/xsimd.hpp $(POET_DIR)/include/poet/poet.hpp $(DUCC_SETUP) $(ADMIRAL_SETUP)
 
 setupclean:
 	rm -rf $(DEPS_ROOT)

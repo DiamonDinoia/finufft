@@ -37,7 +37,7 @@ set(
     CACHE STRING
           "Sanitizer mode for Debug/RelWithDebInfo builds. Supported values: OFF, ON, MEMSAN, TSAN. ON and MEMSAN both select the default address/undefined/bounds bundle."
 )
-set(FINUFFT_FFT "" CACHE STRING "CPU FFT library: FFTW or DUCC. Empty selects FFTW, or DUCC while the deprecated FINUFFT_USE_DUCC0 is ON.")
+set(FINUFFT_FFT "" CACHE STRING "CPU FFT library: FFTW, DUCC or ADMIRAL. Empty selects FINUFFT_USE_DUCC0 when set, else FINUFFT_FFT_DEFAULT.")
 # if FINUFFT_FFT is not FFTW, the following options are ignored
 set(FINUFFT_FFTW_LIBRARIES "DEFAULT" CACHE STRING "Specify a custom FFTW library")
 set(FINUFFT_FFTW_SUFFIX "DEFAULT" CACHE STRING "Suffix for FFTW libraries (e.g. OpenMP, Threads etc.) defaults to empty string if OpenMP is disabled, else uses OpenMP. Ignored unless FINUFFT_FFT is FFTW.")
@@ -45,7 +45,7 @@ set(FINUFFT_FFTW_SUFFIX "DEFAULT" CACHE STRING "Suffix for FFTW libraries (e.g. 
 set(FINUFFT_ARCH_FLAGS "native" CACHE STRING "Compiler flags for specifying target architecture, defaults to -march=native")
 # sphinx tag (don't remove): @cmake_opts_end
 set_property(CACHE FINUFFT_USE_SANITIZERS PROPERTY STRINGS OFF ON MEMSAN TSAN)
-set_property(CACHE FINUFFT_FFT PROPERTY STRINGS FFTW DUCC)
+set_property(CACHE FINUFFT_FFT PROPERTY STRINGS FFTW DUCC ADMIRAL)
 set(FINUFFT_FFT_DEFAULT "FFTW" CACHE STRING "CPU FFT library used when neither FINUFFT_FFT nor FINUFFT_USE_DUCC0 selects one. Presets set it.")
 if(NOT FINUFFT_USE_DUCC0 STREQUAL "")
     # the deprecated alias: ON means DUCC, OFF means FFTW
@@ -67,13 +67,15 @@ if(FINUFFT_FFT STREQUAL "")
     # the preset default applies only when the user set neither selector
     set(FINUFFT_FFT ${FINUFFT_FFT_DEFAULT})
 endif()
-if(NOT FINUFFT_FFT MATCHES "^(FFTW|DUCC)$")
-    message(FATAL_ERROR "FINUFFT_FFT=${FINUFFT_FFT}: use FFTW or DUCC")
+if(NOT FINUFFT_FFT MATCHES "^(FFTW|DUCC|ADMIRAL)$")
+    message(FATAL_ERROR "FINUFFT_FFT=${FINUFFT_FFT}: use FFTW, DUCC or ADMIRAL")
 endif()
 # Preprocessor switch for the non-FFTW backends (empty for FFTW).
 set(FINUFFT_FFT_DEFINE)
 if(FINUFFT_FFT STREQUAL "DUCC")
     set(FINUFFT_FFT_DEFINE FINUFFT_USE_DUCC0)
+elseif(FINUFFT_FFT STREQUAL "ADMIRAL")
+    set(FINUFFT_FFT_DEFINE FINUFFT_USE_ADMIRAL)
 endif()
 cmake_dependent_option(
     FINUFFT_ENABLE_INSTALL
@@ -104,6 +106,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(utils) # finds cmake/utils.cmake
 include(toolchain) # finds cmake/toolchain.cmake
+include(admiralPin) # the admiral revision and its C++ standard: one place for CMake and make
 
 # Versions for dependencies
 set(CPM_DOWNLOAD_VERSION "0.43.2" CACHE STRING "Version of CPM.cmake to use")
@@ -111,6 +114,13 @@ set(FFTW_VERSION "3.3.10" CACHE STRING "Version of FFTW to use")
 set(XSIMD_VERSION "14.3.0" CACHE STRING "Version of xsimd to use")
 set(POET_VERSION "v0.0.3" CACHE STRING "Version of POET to use")
 set(DUCC0_VERSION "ducc0_0_42_0" CACHE STRING "Version of ducc0 to use")
+# the cached revision tracks the pin on each configure; a value that differs from the
+# last pin is an explicit user choice and stays
+set(ADMIRAL_VERSION "" CACHE STRING "Version of admiral to use")
+if(ADMIRAL_VERSION STREQUAL "" OR ADMIRAL_VERSION STREQUAL ADMIRAL_VERSION_LAST_PIN)
+    set(ADMIRAL_VERSION "${ADMIRAL_PIN_REVISION}" CACHE STRING "Version of admiral to use" FORCE)
+endif()
+set(ADMIRAL_VERSION_LAST_PIN "${ADMIRAL_PIN_REVISION}" CACHE INTERNAL "Admiral pin revision at the previous configure")
 set(CUDA11_CCCL_VERSION "2.8.5" CACHE STRING "Version of FINUFFT-cccl for cuda 11 to use")
 set(CUDA12_CCCL_VERSION "3.5.0" CACHE STRING "Version of FINUFFT-cccl for cuda 12 to use")
 
@@ -121,6 +131,7 @@ mark_as_advanced(
     XSIMD_VERSION
     POET_VERSION
     DUCC0_VERSION
+    ADMIRAL_VERSION
     CUDA11_CCCL_VERSION
     CUDA12_CCCL_VERSION
 )

@@ -223,7 +223,7 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             configs=("fft=DUCC")
           else
-            configs=("fft=DUCC" "fft=FFTW")
+            configs=("fft=DUCC" "fft=FFTW" "fft=ADMIRAL")
           fi
 
           if [[ "${{ matrix.toolchain }}" == "msvc" ]]; then

@@ -20,13 +20,14 @@ compilers. We do not recommend any GCC version prior to 9 on x86_64, due to
 vectorization issues.
 
 .. note::
-  There are now two choices of FFT library for the CPU build:
+  There are now three choices of FFT library for the CPU build, set with ``-DFINUFFT_FFT=FFTW|DUCC|ADMIRAL`` in CMake or ``FFT=DUCC|ADMIRAL`` in GNU make:
 
-    * `FFTW3 <https://www.fftw.org>`_ (its single- and double-precision libraries must then already be installed), or
-    * `DUCC0 FFT <https://gitlab.mpcdf.mpg.de/mtr/ducc>`_ (which is automatically installed into the ``deps`` subdirectory by CMake or GNU make).
+    * `FFTW3 <https://www.fftw.org>`_ (its single- and double-precision libraries must then already be installed),
+    * `DUCC0 FFT <https://gitlab.mpcdf.mpg.de/mtr/ducc>`_ (which is automatically installed into the ``deps`` subdirectory by CMake or GNU make), or
+    * `admiral <https://github.com/DiamonDinoia/admiral>`_ (which CMake fetches automatically; GNU make downloads it into ``deps`` and builds it with CMake 3.25 or later).
 
   Both are available in either CMake or GNU make build routes. Currently FFTW3 is the default in both routes, since DUCC0 is new as of FINUFFT v2.3 and not as well tested. DUCC0 is from the same author as `PocketFFT <https://gitlab.mpcdf.mpg.de/mtr/pocketfft>`_ (used, for instance, by `scipy <https://scipy.org/>`_); however, DUCC0 FFT is more optimized than PocketFFT. Choosing DUCC0 also exploits the block-sparsity structure in 2D and 3D transforms, and is generally faster than FFTW3 in those cases. In 1D, the relative speed of FFTW3 and DUCC0 varies depending on `N` and the batch size. DUCC0 has no plan stage, whereas FFTW3 requires a plan stage. Some idea of their relative performance can be found in `this discussion <https://github.com/flatironinstitute/finufft/pull/463#issuecomment-2223988300>`_. We encourage the power user to try switching to DUCC to see if it is faster in their setting.
-  The old ``-DFINUFFT_USE_DUCC0=ON`` still works, as a deprecated alias of ``-DFINUFFT_FFT=DUCC``.
+  Admiral skips the same zero blocks in 2D and 3D as DUCC0. Admiral reads only the ``FFTW_ESTIMATE`` bit of ``opts.fftw``: with the bit set (also in the default) it routes from a cost model, otherwise it times candidate routes at plan time. The old ``-DFINUFFT_USE_DUCC0=ON`` still works, as a deprecated alias of ``-DFINUFFT_FFT=DUCC``.
 
 .. include:: _generated/platforms.rst
 
@@ -113,7 +114,7 @@ The package config pulls in the required dependencies automatically
 (OpenMP, and for a *static* install the FFT backend). A **shared** install is
 fully self-contained — everything, including the FFT backend, is baked into the
 library (``libfinufft.so``/``.dylib`` or ``finufft.dll``), so only the OpenMP
-runtime is needed at link time. A **static** ``libfinufft.a`` bundles the DUCC0
+runtime is needed at link time. A **static** ``libfinufft.a`` bundles the DUCC0, admiral
 or downloaded FFTW it was built with; for a *system* FFTW the install ships the
 ``FindFFTW`` module that located it, which ``find_package(finufft)`` re-runs to
 find the same FFTW in the consumer.

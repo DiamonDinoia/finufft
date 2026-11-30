@@ -11,8 +11,9 @@ if(@FINUFFT_USE_CPU@ AND @FINUFFT_USE_OPENMP@)
 endif()
 
 if(@FINUFFT_STATIC_LINKING@)
-    # DUCC0 is bundled into libfinufft and only needs a threading runtime without OpenMP.
-    if("@FINUFFT_FFT@" STREQUAL "DUCC" AND NOT @FINUFFT_USE_OPENMP@)
+    # DUCC0 and admiral are bundled into libfinufft. DUCC0 needs a threading runtime
+    # without OpenMP; admiral always does.
+    if(("@FINUFFT_FFT@" STREQUAL "DUCC" AND NOT @FINUFFT_USE_OPENMP@) OR "@FINUFFT_FFT@" STREQUAL "ADMIRAL")
         find_dependency(Threads)
     endif()
 endif()
