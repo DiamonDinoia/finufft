@@ -24,7 +24,7 @@ option(FINUFFT_STATIC_ANALYSIS_WERROR "Treat clang-tidy/cppcheck findings as err
 option(FINUFFT_STATIC_LINKING "If ON builds the static finufft library, if OFF build a shared finufft library." ON)
 option(FINUFFT_USE_CPU "Whether to build the ordinary FINUFFT library (libfinufft)." ON)
 option(FINUFFT_USE_CUDA "Whether to build CUDA accelerated FINUFFT library (libcufinufft). This is completely independent of the main FINUFFT library" OFF)
-option(FINUFFT_USE_DUCC0 "Whether to use DUCC0 (instead of FFTW) for CPU FFTs" OFF)
+set(FINUFFT_USE_DUCC0 "" CACHE STRING "Deprecated: ON selects DUCC and OFF selects FFTW when FINUFFT_FFT is empty. Empty leaves the choice unset.")
 option(FINUFFT_USE_OPENMP "Whether to use OpenMP for parallelization. If disabled, the finufft library will be single threaded. This does not affect the choice of FFTW library." ON)
 option(
     FINUFFT_WARNINGS_AS_ERRORS
@@ -37,13 +37,44 @@ set(
     CACHE STRING
           "Sanitizer mode for Debug/RelWithDebInfo builds. Supported values: OFF, ON, MEMSAN, TSAN. ON and MEMSAN both select the default address/undefined/bounds bundle."
 )
-# if FINUFFT_USE_DUCC0 is ON, the following options are ignored
+set(FINUFFT_FFT "" CACHE STRING "CPU FFT library: FFTW or DUCC. Empty selects FFTW, or DUCC while the deprecated FINUFFT_USE_DUCC0 is ON.")
+# if FINUFFT_FFT is not FFTW, the following options are ignored
 set(FINUFFT_FFTW_LIBRARIES "DEFAULT" CACHE STRING "Specify a custom FFTW library")
-set(FINUFFT_FFTW_SUFFIX "DEFAULT" CACHE STRING "Suffix for FFTW libraries (e.g. OpenMP, Threads etc.) defaults to empty string if OpenMP is disabled, else uses OpenMP. Ignored if DUCC0 is used.")
+set(FINUFFT_FFTW_SUFFIX "DEFAULT" CACHE STRING "Suffix for FFTW libraries (e.g. OpenMP, Threads etc.) defaults to empty string if OpenMP is disabled, else uses OpenMP. Ignored unless FINUFFT_FFT is FFTW.")
 # if FINUFFT_USE_CPU is OFF, the following options are ignored
 set(FINUFFT_ARCH_FLAGS "native" CACHE STRING "Compiler flags for specifying target architecture, defaults to -march=native")
 # sphinx tag (don't remove): @cmake_opts_end
 set_property(CACHE FINUFFT_USE_SANITIZERS PROPERTY STRINGS OFF ON MEMSAN TSAN)
+set_property(CACHE FINUFFT_FFT PROPERTY STRINGS FFTW DUCC)
+set(FINUFFT_FFT_DEFAULT "FFTW" CACHE STRING "CPU FFT library used when neither FINUFFT_FFT nor FINUFFT_USE_DUCC0 selects one. Presets set it.")
+if(NOT FINUFFT_USE_DUCC0 STREQUAL "")
+    # the deprecated alias: ON means DUCC, OFF means FFTW
+    if(FINUFFT_USE_DUCC0)
+        set(finufft_ducc0_pick DUCC)
+    else()
+        set(finufft_ducc0_pick FFTW)
+    endif()
+    message(DEPRECATION "FINUFFT_USE_DUCC0 is deprecated, use FINUFFT_FFT=${finufft_ducc0_pick}")
+    if(FINUFFT_FFT STREQUAL "")
+        # the alias fills an unset choice only, so a stale alias cannot override FINUFFT_FFT
+        set(FINUFFT_FFT ${finufft_ducc0_pick})
+    elseif(FINUFFT_USE_DUCC0 AND NOT FINUFFT_FFT STREQUAL "DUCC")
+        # one rule for every backend: an explicit FINUFFT_FFT wins over the alias
+        message(DEPRECATION "FINUFFT_USE_DUCC0 is ignored because FINUFFT_FFT=${FINUFFT_FFT} is set (an old cache stored FFTW here even when this alias selected DUCC; pass -DFINUFFT_FFT=DUCC for DUCC)")
+    endif()
+endif()
+if(FINUFFT_FFT STREQUAL "")
+    # the preset default applies only when the user set neither selector
+    set(FINUFFT_FFT ${FINUFFT_FFT_DEFAULT})
+endif()
+if(NOT FINUFFT_FFT MATCHES "^(FFTW|DUCC)$")
+    message(FATAL_ERROR "FINUFFT_FFT=${FINUFFT_FFT}: use FFTW or DUCC")
+endif()
+# Preprocessor switch for the non-FFTW backends (empty for FFTW).
+set(FINUFFT_FFT_DEFINE)
+if(FINUFFT_FFT STREQUAL "DUCC")
+    set(FINUFFT_FFT_DEFINE FINUFFT_USE_DUCC0)
+endif()
 cmake_dependent_option(
     FINUFFT_ENABLE_INSTALL
     "Install FINUFFT. Defaults to ON for a top-level build and OFF when FINUFFT is a subproject."
@@ -193,7 +224,7 @@ message(STATUS "  FINUFFT_USE_SANITIZERS: ${FINUFFT_USE_SANITIZERS}")
 message(STATUS "  FINUFFT_FFTW_SUFFIX: ${FINUFFT_FFTW_SUFFIX}")
 message(STATUS "  FINUFFT_FFTW_LIBRARIES: ${FINUFFT_FFTW_LIBRARIES}")
 message(STATUS "  FINUFFT_ARCH_FLAGS: ${FINUFFT_ARCH_FLAGS}")
-message(STATUS "  FINUFFT_USE_DUCC0: ${FINUFFT_USE_DUCC0}")
+message(STATUS "  FINUFFT_FFT: ${FINUFFT_FFT}")
 message(STATUS "  CMAKE_CUDA_ARCHITECTURES: ${CMAKE_CUDA_ARCHITECTURES}")
 # gersemi: on
 

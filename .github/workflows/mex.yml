@@ -116,9 +116,9 @@ jobs:
           EXTRA_MACOS_FLAGS="-DCMAKE_OSX_ARCHITECTURES=arm64"
           fi
 
-          DUCC0_FLAG="-DFINUFFT_USE_DUCC0=ON"
+          DUCC0_FLAG="-DFINUFFT_FFT=DUCC"
           if [ "${{ matrix.os }}" = "macos-15" ]; then
-            DUCC0_FLAG="-DFINUFFT_USE_DUCC0=OFF"
+            DUCC0_FLAG="-DFINUFFT_FFT=FFTW"
           fi
 
           cmake --preset matlab -B build \

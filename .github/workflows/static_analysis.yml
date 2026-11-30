@@ -54,7 +54,7 @@ jobs:
       - name: Configure
         run: |
           cmake --preset static-analysis -B build \
-            -DFINUFFT_USE_DUCC0=${{ matrix.backend == 'ducc' && 'ON' || 'OFF' }}
+            -DFINUFFT_FFT=${{ matrix.backend == 'ducc' && 'DUCC' || 'FFTW' }}
 
       - name: Build (clang-tidy + cppcheck run inline)
         run: cmake --build build --target finufft
