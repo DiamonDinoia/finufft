@@ -6,8 +6,9 @@
 
 // --- Inlined from (now-deleted) detail/fft.hpp ---
 // Full definition of Finufft_FFT_plan.
-// DUCC0 path: no-op stub (ducc0 headers only needed in do_fft body above).
-// FFTW path:  full float/double specialisations (includes fftw3.h here).
+// DUCC0 path:   no-op stub (ducc0 headers only needed in do_fft body above).
+// admiral path: one axis_plan per grid axis and direction.
+// FFTW path:    full float/double specialisations (includes fftw3.h here).
 
 #ifdef FINUFFT_USE_DUCC0
 #include <complex>
@@ -25,6 +26,50 @@ public:
   [[maybe_unused]] static void forget_wisdom() {}
   [[maybe_unused]] static void cleanup() {}
   [[maybe_unused]] static void cleanup_threads() {}
+};
+
+#elif defined(FINUFFT_USE_ADMIRAL)
+#include <admiral/admiral.hpp>
+#include <complex>
+#include <vector>
+
+template<typename T> class Finufft_FFT_plan {
+public:
+  [[maybe_unused]] Finufft_FFT_plan(void (*)(void *) = nullptr,
+                                    void (*)(void *) = nullptr, void * = nullptr) {}
+  Finufft_FFT_plan(const Finufft_FFT_plan &)            = delete;
+  Finufft_FFT_plan &operator=(const Finufft_FFT_plan &) = delete;
+
+  // The array shape is {batchSize, dims...}. Axis 0 is the batch, axes 1..dim the grid.
+  void plan(const std::vector<int> &dims, size_t batchSize, int /*sign*/, int options,
+            int nthreads) {
+    std::vector<size_t> shape{batchSize};
+    for (int n : dims) shape.push_back(size_t(n));
+    // The FFTW_ESTIMATE bit (64, also set in the -1 default) selects the cost model;
+    // without it admiral times the candidate routes, as FFTW_MEASURE does.
+    const admiral::options o{size_t(nthreads), (options & 64) ? admiral::effort::estimate
+                                                              : admiral::effort::measure};
+    fwd_.clear();
+    bwd_.clear();
+    for (size_t ax = 1; ax < shape.size(); ++ax) {
+      fwd_.emplace_back(shape, ax, true, o);
+      bwd_.emplace_back(shape, ax, false, o);
+    }
+  }
+  // Unnormalized transform of axis `ax` over the box [lo, hi), plus the second band
+  // [lo2, hi2) of the last axis when it is not empty.
+  void execute(std::complex<T> *data, bool forward, size_t ax,
+               const std::vector<size_t> &lo, const std::vector<size_t> &hi,
+               size_t lo2 = 0, size_t hi2 = 0) const {
+    (forward ? fwd_ : bwd_)[ax - 1].execute_bands(data, lo, hi, lo2, hi2, T(1));
+  }
+
+  [[maybe_unused]] static void forget_wisdom() {}
+  [[maybe_unused]] static void cleanup() {}
+  [[maybe_unused]] static void cleanup_threads() {}
+
+private:
+  std::vector<admiral::axis_plan<T>> fwd_, bwd_;
 };
 
 #else                       // FFTW path
@@ -220,7 +265,7 @@ public:
   }
 };
 
-#endif // FINUFFT_USE_DUCC0
+#endif               // FFT backend
 
 #include <algorithm> // IWYU pragma: keep   // std::min (DUCC0 path)
 #include <cstddef>           // size_t
@@ -239,7 +284,7 @@ template struct Finufft_FFT_plan_deleter<float>;
 template struct Finufft_FFT_plan_deleter<double>;
 
 // --- FINUFFT_FFT_DEFAULT ---
-#ifdef FINUFFT_USE_DUCC0
+#if defined(FINUFFT_USE_DUCC0) || defined(FINUFFT_USE_ADMIRAL)
 extern "C" const int FINUFFT_FFT_DEFAULT = -1;
 #else
 extern "C" const int FINUFFT_FFT_DEFAULT = FFTW_ESTIMATE;
@@ -269,7 +314,7 @@ void FINUFFT_PLAN_T<TF>::do_fft(TC *fwBatch, int ntrans_actual [[maybe_unused]],
                                 bool adjoint) const
 // Execute FFT on fwBatch (in-place, batchSize transforms).
 // FFTW: ntrans_actual ignored (plan already sized to batchSize).
-// DUCC0: used for partial FFTs.
+// DUCC0, admiral: used for partial FFTs.
 // Converted to class member. Barbone 2/24/26.
 {
 #ifdef FINUFFT_USE_DUCC0
@@ -363,6 +408,62 @@ void FINUFFT_PLAN_T<TF>::do_fft(TC *fwBatch, int ntrans_actual [[maybe_unused]],
     }
   }
 #endif
+#elif defined(FINUFFT_USE_ADMIRAL)
+  // The same partial FFTs as the DUCC0 path above, as admiral boxes and bands.
+  const bool forward   = (fftSign < 0) != adjoint;
+  const bool spreading = (type == 1) != adjoint;
+  const auto &fp       = *m.fftPlan;
+  const auto ns        = gridsize_for_fft();
+  std::vector<size_t> lo(dim + 1, 0), hi{size_t(ntrans_actual)};
+  for (int n : ns) hi.push_back(size_t(n));
+  const auto full = [&](size_t ax) {
+    fp.execute(fwBatch, forward, ax, lo, hi);
+  };
+  if (dim == 1 || mstu[0] < 2 || (dim == 3 && mstu[1] < 2)) { // no shortcut
+    for (size_t ax = 1; ax <= size_t(dim); ++ax) full(ax);
+  } else if (dim == 2) {
+    // axis 1 only on the low [0, y_lo) and high [y_hi, nf) frequencies of axis 2
+    const size_t y_lo = size_t((mstu[0] + 1) / 2), y_hi = size_t(ns[1] - mstu[0] / 2);
+    auto box         = hi;
+    box[2]           = y_lo;
+    const auto part1 = [&] {
+      fp.execute(fwBatch, forward, 1, lo, box, y_hi, hi[2]);
+    };
+    if (spreading) {
+      full(2);
+      part1();
+    } else {
+      part1();
+      full(2);
+    }
+  } else {
+    // axis 2 only on the low and high frequencies of axis 3, axis 1 only on the
+    // low and high frequencies of both axes 2 and 3
+    const size_t z_lo = size_t((mstu[0] + 1) / 2), z_hi = size_t(ns[2] - mstu[0] / 2);
+    const size_t y_lo = size_t((mstu[1] + 1) / 2), y_hi = size_t(ns[1] - mstu[1] / 2);
+    auto box2        = hi;
+    box2[3]          = z_lo;
+    auto box1_hi     = box2;
+    box1_hi[2]       = y_lo;
+    auto box1_lo     = lo;
+    box1_lo[2]       = y_hi;
+    const auto part2 = [&] {
+      fp.execute(fwBatch, forward, 2, lo, box2, z_hi, hi[3]);
+    };
+    const auto part1 = [&] {
+      fp.execute(fwBatch, forward, 1, lo, box1_hi, z_hi, hi[3]);
+      fp.execute(fwBatch, forward, 1, box1_lo, box2, z_hi, hi[3]);
+    };
+    if (spreading) {
+      full(3);
+      part2();
+      part1();
+    } else {
+      part1();
+      part2();
+      full(3);
+    }
+  }
 #else // FFTW path: ntrans_actual ignored (plan already sized to batchSize)
   if (adjoint)
     m.fftPlan->execute_adjoint(fwBatch);

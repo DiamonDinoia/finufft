@@ -12,7 +12,7 @@
 #include <finufft.h>
 
 #include "randunif.h"
-#ifndef FINUFFT_USE_DUCC0
+#if !defined(FINUFFT_USE_DUCC0) && !defined(FINUFFT_USE_ADMIRAL)
 #include <fftw3.h>
 #endif
 
@@ -318,7 +318,7 @@ int main(int argc, char *argv[]) {
     return 0;
   }
   test_options_t opts(argc, argv);
-#ifndef FINUFFT_USE_DUCC0
+#if !defined(FINUFFT_USE_DUCC0) && !defined(FINUFFT_USE_ADMIRAL)
   fftw_forget_wisdom();
   fftwf_forget_wisdom();
 #endif

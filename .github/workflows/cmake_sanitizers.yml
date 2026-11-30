@@ -38,6 +38,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           cmake -S . -B ./build -DFINUFFT_FFT=DUCC -DCPM_SOURCE_CACHE="cpm"
+          cmake -S . -B ./build-admiral -DFINUFFT_FFT=ADMIRAL -DCPM_SOURCE_CACHE="cpm"
       - name: Cache dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -64,6 +65,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-24.04, toolchain: gcc-16, sanitizer: ON }
+          - { os: ubuntu-24.04, toolchain: gcc-16, sanitizer: ON, fft: ADMIRAL }
           - { os: ubuntu-24.04, toolchain: gcc-16, sanitizer: TSAN }
           - { os: macos-15, toolchain: llvm, sanitizer: ON }
 #         - { os: macos-26, toolchain: llvm, sanitizer: ON } every test hangs under ASan (clang 21.1.8, image 20261013)
@@ -156,6 +158,7 @@ jobs:
             cmake --preset sanitizers -B "$build_dir" \
               -DCMAKE_BUILD_TYPE=$build_type \
               -DFINUFFT_ARCH_FLAGS="$arch" \
+              -DFINUFFT_FFT="${{ matrix.fft || 'DUCC' }}" \
               -DFINUFFT_USE_SANITIZERS="${{ matrix.sanitizer }}"
 
             cmake --build "$build_dir" --config "$build_type"
