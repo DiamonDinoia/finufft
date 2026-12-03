@@ -22,7 +22,6 @@ CPMAddPackage(
     OPTIONS
     # admiral's public span type changes with the standard, so it must match finufft's.
     "ADM_CXX_STANDARD ${FINUFFT_ADMIRAL_CXX_STANDARD}"
-    "ADM_ENABLE_WARNINGS_AS_ERRORS OFF"
     # FINUFFT_ARCH_FLAGS below sets the target ISA instead.
     "ADM_TARGET_ARCH none"
 )
