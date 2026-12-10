@@ -1,9 +1,5 @@
 include(staticAnalysis)
 
-if((APPLE) AND (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
-    add_link_options("-ld_classic")
-endif()
-
 set(FINUFFT_FFTW_LIBRARIES)
 include(setupXSIMD)
 if(FINUFFT_USE_DUCC0)
@@ -37,7 +33,7 @@ function(finufft_apply_compile_settings target)
     target_link_libraries(${target} PRIVATE $<BUILD_INTERFACE:finufft_fftlibs xsimd finufft_common poet::poet>)
     target_include_directories(${target} PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
     target_compile_features(${target} PUBLIC cxx_std_17)
-    target_compile_options(${target} PRIVATE ${FINUFFT_ARCH_FLAGS})
+    target_link_libraries(${target} PRIVATE $<BUILD_INTERFACE:finufft_flags>)
     target_compile_options(${target} PRIVATE $<$<CONFIG:Release>:${FINUFFT_CXX_FLAGS_RELEASE}>)
     target_compile_options(${target} PRIVATE $<$<CONFIG:RelWithDebInfo>:${FINUFFT_CXX_FLAGS_RELWITHDEBINFO}>)
     target_compile_options(${target} PRIVATE $<$<CONFIG:Debug>:${FINUFFT_CXX_FLAGS_DEBUG}>)
@@ -82,7 +78,6 @@ add_library(finufft_f32 OBJECT ${FINUFFT_PRECISION_SOURCES})
 target_compile_definitions(finufft_f32 PRIVATE FINUFFT_SINGLE)
 finufft_apply_compile_settings(finufft_f32)
 enable_static_analysis(finufft_f32)
-enable_asan(finufft_f32)
 
 # Main library: double-precision precision sources + common sources + f32 objects
 set(FINUFFT_SOURCES ${FINUFFT_PRECISION_SOURCES} ${FINUFFT_COMMON_SOURCES})
@@ -132,8 +127,6 @@ if(MATH_LIBRARY)
 endif()
 
 target_include_directories(finufft SYSTEM INTERFACE $<INSTALL_INTERFACE:include>)
-
-enable_asan(finufft)
 
 target_sources(
     finufft

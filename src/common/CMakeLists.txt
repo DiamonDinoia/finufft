@@ -24,6 +24,7 @@ if(FINUFFT_SHARED_LINKING)
 endif()
 
 target_compile_features(finufft_common PRIVATE cxx_std_17)
+target_link_libraries(finufft_common PRIVATE $<BUILD_INTERFACE:finufft_flags>)
 
 # If you need -lm etc. Wrap in BUILD_INTERFACE so the absolute libm path is not
 # propagated into the installed package interface (finufft_common is a static

@@ -12,14 +12,14 @@ function(filter_supported_compiler_flags input_flags_var output_flags_var)
     # Create an empty list to store supported flags
     set(supported_flags)
     # Iterate over each flag in the input list
-    set(ORIGINAL_LINKER_FLAGS ${CMAKE_EXE_LINKER_FLAGS})
     foreach(flag ${${input_flags_var}})
         string(REPLACE "=" "_" flag_var ${flag}) # Convert flag to a valid variable
         # name
         string(REPLACE "-" "" flag_var ${flag_var}) # Remove '-' for the variable
         # name
+        # a function-local variable, so the link check sees the flag and nothing outside it
         if(NOT MSVC)
-            set(CMAKE_EXE_LINKER_FLAGS "${ORIGINAL_LINKER_FLAGS} ${flag}")
+            set(CMAKE_REQUIRED_LINK_OPTIONS ${flag})
         endif()
         check_cxx_compiler_flag(${flag} ${flag_var})
         if(${flag_var})
@@ -29,8 +29,6 @@ function(filter_supported_compiler_flags input_flags_var output_flags_var)
             message(STATUS "Flag ${flag} is not supported")
         endif()
         unset(${flag_var} CACHE)
-        # remove last flag from CMAKE_EXE_LINKER_FLAGS using substring
-        set(CMAKE_EXE_LINKER_FLAGS ${ORIGINAL_LINKER_FLAGS})
     endforeach()
     # Set the output variable to the list of supported flags and cache them
     set(SUPPORTED_FLAGS_${input_hash} "${supported_flags}" CACHE INTERNAL "")
@@ -91,15 +89,8 @@ if(FINUFFT_INTERPROCEDURAL_OPTIMIZATION)
     endif()
 endif()
 
-function(enable_asan target)
-    target_compile_options(${target} PRIVATE ${FINUFFT_SANITIZER_FLAGS})
-    if(NOT MSVC)
-        target_link_options(${target} PRIVATE ${FINUFFT_SANITIZER_FLAGS})
-    endif()
-endfunction()
-
 function(finufft_link_test target)
-    target_link_libraries(${target} PRIVATE finufft::finufft finufft_common)
+    target_link_libraries(${target} PRIVATE finufft::finufft finufft_common finufft_flags)
     if(FINUFFT_USE_DUCC0)
         target_compile_definitions(${target} PRIVATE FINUFFT_USE_DUCC0)
     endif()
@@ -107,7 +98,6 @@ function(finufft_link_test target)
         # Keep test compile behavior aligned with finufft library settings.
         target_link_libraries(${target} PRIVATE OpenMP::OpenMP_C OpenMP::OpenMP_CXX)
     endif()
-    enable_asan(${target})
     target_compile_features(${target} PRIVATE cxx_std_17)
     set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ${FINUFFT_POSITION_INDEPENDENT_CODE})
     if(FINUFFT_HAS_NO_DEPRECATED_DECLARATIONS)

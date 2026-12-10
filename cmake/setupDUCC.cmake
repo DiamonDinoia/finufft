@@ -24,7 +24,6 @@ if(ducc0_ADDED)
     # C). Wrapping in BUILD_INTERFACE keeps the absolute source path out of the
     # exported interface so ducc0 can be part of finufftTargets and stay relocatable.
     target_include_directories(ducc0 SYSTEM PUBLIC $<BUILD_INTERFACE:${ducc0_SOURCE_DIR}/src/>)
-    target_compile_options(ducc0 PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:${FINUFFT_ARCH_FLAGS}>)
     target_compile_options(ducc0 PRIVATE $<$<CONFIG:Release>:${FINUFFT_CXX_FLAGS_RELEASE}>)
     target_compile_options(ducc0 PRIVATE $<$<CONFIG:RelWithDebInfo>:${FINUFFT_CXX_FLAGS_RELWITHDEBINFO}>)
     target_compile_features(ducc0 PRIVATE cxx_std_17)
@@ -42,7 +41,7 @@ if(ducc0_ADDED)
         find_package(Threads REQUIRED)
         target_link_libraries(ducc0 PRIVATE Threads::Threads)
     endif()
-    enable_asan(ducc0)
+    target_link_libraries(ducc0 PRIVATE $<BUILD_INTERFACE:finufft_compat>)
     set_target_properties(ducc0 PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 
     add_library(finufft_fftlibs INTERFACE)

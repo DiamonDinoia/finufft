@@ -24,7 +24,7 @@ if(benchmark_ADDED)
 endif()
 
 # These link exactly like test/ and perftest/ do: finufft_link_test() carries the
-# private includes (xsimd, poet), the DUCC0 define and the sanitizer flags.
+# private includes (xsimd, poet), the DUCC0 define and finufft_flags (ISA, sanitizers, math model).
 add_executable(foldrescale foldrescale.cpp)
 finufft_link_test(foldrescale)
 target_link_libraries(foldrescale PRIVATE benchmark)
@@ -32,7 +32,6 @@ target_link_libraries(foldrescale PRIVATE benchmark)
 add_executable(padding padding.cpp)
 finufft_link_test(padding)
 target_link_libraries(padding PRIVATE xsimd)
-target_compile_options(padding PRIVATE ${FINUFFT_ARCH_FLAGS})
 
 add_executable(guru_benchmark guru_benchmark.cpp)
 finufft_link_test(guru_benchmark)
@@ -46,12 +45,10 @@ target_link_libraries(thread_count_affinity finufft)
 add_executable(binsort_gbench binsort_bench.cpp)
 finufft_link_test(binsort_gbench)
 target_link_libraries(binsort_gbench PRIVATE benchmark xsimd)
-target_compile_options(binsort_gbench PRIVATE ${FINUFFT_ARCH_FLAGS})
 add_executable(binsort_gbenchf binsort_bench.cpp)
 target_compile_definitions(binsort_gbenchf PRIVATE -DSINGLE)
 finufft_link_test(binsort_gbenchf)
 target_link_libraries(binsort_gbenchf PRIVATE benchmark xsimd)
-target_compile_options(binsort_gbenchf PRIVATE ${FINUFFT_ARCH_FLAGS})
 
 # no getopt.h here: buildable on MSVC too
 add_executable(eps_vs_achieved eps_vs_achieved.cpp)

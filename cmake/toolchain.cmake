@@ -40,9 +40,10 @@ if(NOT APPLE AND NOT WIN32)
     list(APPEND FINUFFT_CXX_FLAGS_RELEASE -fno-semantic-interposition)
 endif()
 # icpx defaults to -fp-model=fast and -complex-range=promoted, which -fcx-limited-range warns about.
-# Directory options precede target ones, so the Release math flags still apply on top.
+# finufft_flags below turns the fast default off. The Release list starts with the same
+# flag, so the finufft_flags copy deduplicates away and the math flags still apply on top.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
-    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fno-fast-math>)
+    list(PREPEND FINUFFT_CXX_FLAGS_RELEASE -fno-fast-math)
     list(TRANSFORM FINUFFT_CXX_FLAGS_RELEASE REPLACE "^-fcx-limited-range$" "-fcomplex-arithmetic=basic")
 endif()
 filter_supported_compiler_flags(FINUFFT_CXX_FLAGS_RELEASE FINUFFT_CXX_FLAGS_RELEASE)
@@ -79,7 +80,7 @@ message(STATUS "FINUFFT RelWithDebInfo flags: ${FINUFFT_CXX_FLAGS_RELWITHDEBINFO
 # immediate arguments in xsimd_avx_128.hpp ("last argument must be an 8-bit
 # immediate"). Debug compiles at -O1 on the compilers that hit it (GCC; clang
 # is unaffected). Goes through FINUFFT_CXX_FLAGS_DEBUG so every caller of
-# finufft_apply_compile_settings sees it, not only the enable_asan callers.
+# finufft_apply_compile_settings sees it, with or without sanitizers.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     list(APPEND FINUFFT_CXX_FLAGS_DEBUG -O1)
 endif()
@@ -106,12 +107,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 filter_supported_compiler_flags(FINUFFT_CXX_FLAGS_WARNINGS FINUFFT_CXX_FLAGS_WARNINGS)
 message(STATUS "FINUFFT warning flags: ${FINUFFT_CXX_FLAGS_WARNINGS}")
-
-# Microsoft's CRT deprecates portable C (sscanf, getenv, ...) in favour of its _s
-# variants. Applies to any compiler using those headers, MSVC and clang alike.
-if(WIN32)
-    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
-endif()
 
 # ---- Architecture flags -------------------------------------------------------
 if(FINUFFT_ARCH_FLAGS STREQUAL "native")
@@ -175,6 +170,33 @@ endif()
 if(FINUFFT_SANITIZER_FLAGS)
     filter_supported_compiler_flags(FINUFFT_SANITIZER_FLAGS FINUFFT_SANITIZER_FLAGS)
     set(FINUFFT_SANITIZER_FLAGS $<$<CONFIG:Debug,RelWithDebInfo>:${FINUFFT_SANITIZER_FLAGS}>)
+endif()
+
+# ---- finufft_compat and finufft_flags -----------------------------------------
+# finufft sets no directory-wide flags: a target gets them only by linking one of these
+# interfaces, so a CPM dependency sees only what finufft hands it.
+# finufft_compat: what all objects in one binary must agree on, the ISA and the
+# sanitizers. Every target links it, the bundled FFT libraries too.
+# A target's own options precede it, so the sanitizer -O1 lands after the Release -O3.
+add_library(finufft_compat INTERFACE)
+target_compile_options(finufft_compat INTERFACE ${FINUFFT_ARCH_FLAGS} ${FINUFFT_SANITIZER_FLAGS})
+if(NOT MSVC)
+    target_link_options(finufft_compat INTERFACE ${FINUFFT_SANITIZER_FLAGS})
+endif()
+# Microsoft's CRT deprecates portable C (sscanf, getenv, ...) in favour of its _s
+# variants. Applies to any compiler using those headers, MSVC and clang alike.
+if(WIN32)
+    target_compile_definitions(finufft_compat INTERFACE _CRT_SECURE_NO_WARNINGS)
+endif()
+if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_link_options(finufft_compat INTERFACE -ld_classic)
+endif()
+# finufft_flags: finufft's own code (library, tests, examples) adds its math model.
+# The bundled FFT libraries choose fast math themselves, so they link finufft_compat only.
+add_library(finufft_flags INTERFACE)
+target_link_libraries(finufft_flags INTERFACE finufft_compat)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    target_compile_options(finufft_flags INTERFACE -fno-fast-math)
 endif()
 
 # ---- Top-project features (CTest) --------------------------------------------

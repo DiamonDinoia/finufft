@@ -18,6 +18,10 @@ endfunction()
 # are catalogued upstream in mwrap's GENERATED-CODE-WARNINGS.md; drop this once a
 # fixed mwrap regenerates the gateways.
 function(silence_mwrap_warnings tgt lang)
+    # the gateways call sscanf and fopen, which Microsoft's CRT deprecates
+    if(WIN32)
+        target_compile_definitions(${tgt} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
     if(MSVC)
         return()
     endif()
