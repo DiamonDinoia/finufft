@@ -1,7 +1,8 @@
 #ifdef FINUFFT_USE_DUCC0
-// ducc0's public fft.h only declares c2c; the header-only definition lives in
-// fftnd_impl.h, so that is the header to include. Needed for do_fft's body only.
-#include "ducc0/fft/fftnd_impl.h"
+// The ducc0 library builds c2c (fft_inst*.cc) once at the floor flags. With
+// FINUFFT_DISPATCH this file is also built per tier, and its static initializers
+// run at load on every CPU: gcc's SVE std::experimental::simd in c2c has one.
+#include "ducc0/fft/fft.h"
 #endif
 
 // --- Inlined from (now-deleted) detail/fft.hpp ---
