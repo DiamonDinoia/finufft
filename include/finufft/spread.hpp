@@ -556,8 +556,8 @@ template<class TF> inline BIGINT spread_row_tail(int ns) noexcept {
 
 // Divides the M sorted points into subproblems, one or more per tile.
 // Inputs:
-//   tiles           - the tile layout of the sort. Empty when the points are not
-//                     sorted: then all M points are one tile.
+//   tiles           - the tile layout of the sort: at least one tile.
+//   sorted          - whether the points are sorted; if not, tiles is one tile.
 //   M               - number of points.
 //   grid_cells      - fine grid size, used only when the points are not sorted.
 //   nthr, batchSize - threads and vectors; they set how many subproblems are wanted.
@@ -567,7 +567,7 @@ template<class TF> inline BIGINT spread_row_tail(int ns) noexcept {
 // Example: M = 10, tiles = {0, 5, 10}, cap 3 gives bounds = {0, 2, 5, 7, 10}.
 // Called by make_schedule.
 // M. Barbone 8/25/26.
-inline SpreadSchedule spread_schedule(const SpreadTileData &tiles, UBIGINT M,
+inline SpreadSchedule spread_schedule(const SpreadTileData &tiles, bool sorted, UBIGINT M,
                                       UBIGINT grid_cells, int nthr, int batchSize) {
   // Equal pieces of the point list, one piece at a time out of each tile: the pieces of a
   // tile share that tile's box, so a tile over the cap becomes that many subproblems of
@@ -595,10 +595,10 @@ inline SpreadSchedule spread_schedule(const SpreadTileData &tiles, UBIGINT M,
   // pays one pass over its whole box to add it back and saves the gather of its own
   // points, so it holds max(point budget, grid cells) and never more than a thread's
   // share.
-  if (tiles.starts.size() < 2) {
+  if (!sorted) {
     const UBIGINT cap = std::min((M + threads_per_vector - 1) / threads_per_vector,
                                  std::max(spread_point_budget(), grid_cells));
-    return partition({0, BIGINT(M)}, std::max(cap, UBIGINT(1)));
+    return partition(tiles.starts, std::max(cap, UBIGINT(1)));
   }
 
   // One subproblem per non-empty cache tile, read straight off the tile offsets. A cache
@@ -723,8 +723,7 @@ template<typename T, int ndims> struct BinIndexer {
         key(cell_bits, BIGINT(T(n1) * inv + 1), ndims > 1 ? BIGINT(T(n2) * inv + 1) : 1,
             ndims > 2 ? BIGINT(T(n3) * inv + 1) : 1) {}
 
-  // The bins of the simd_size points at offset, as a plain array to iterate over. A
-  // scatter into the histogram was rejected: duplicate-bin conflicts dominate.
+  // The bins of the simd_size points at offset, as a plain array to iterate over.
   auto batch(UBIGINT offset) const noexcept {
     const auto cell = [&](const T *k, UBIGINT N) {
       return xsimd::to_int(

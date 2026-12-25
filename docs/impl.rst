@@ -256,8 +256,8 @@ and of at most one thread's share.
 spread and interpolation until the next ``setpts`` uses the same layout. A later
 ``setpts`` can resize the fine grid, and so change the sort decision. A type-3 plan sizes
 the grid from its points. A type-1 or type-2 plan with automatic ``upsampfac`` re-plans
-when the point density changes. ``indexSort`` therefore clears the layout first, so the
-tiles of a sorted call never reach a later unsorted call.
+when the point density changes. ``indexSort`` therefore replaces the layout at each call,
+also when it does not sort.
 
 The table gives the largest subgrid and **cells**, the sum of ``size1 * size2`` over
 the subproblems. **cells** is the area the add back covers for one vector::

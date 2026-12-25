@@ -77,14 +77,11 @@ FINUFFT_EXPORT_TEST void finufft_fft_cleanup_threads();
 #include <finufft_common/spread_opts.h>
 #include <finufft_opts.h>
 
-// Tile metadata produced by bin-sort and consumed by the tiled spread/interp driver. A
-// sort = -1 (no sorting) leaves it empty, which spread_schedule interprets as one tile
-// spanning the whole fine grid. Each subproblem's buffer box comes from get_subgrid over
-// its own points.
+// Tile metadata produced by indexSort and consumed by the tiled spread/interp driver.
+// There is always at least one tile: when setpts does not sort, one tile spans the whole
+// fine grid. Each subproblem's buffer box comes from get_subgrid over its own points.
 struct SpreadTileData {
   std::vector<BIGINT> starts; // ntiles+1 long; tile t is starts[t]..starts[t+1]
-  bool empty() const { return starts.empty(); }
-  void clear() { *this = {}; }
 };
 
 // How the spread splits the points into subproblems; spread_schedule makes it.
@@ -214,7 +211,7 @@ private:
     std::array<const TF *, 3> XYZ{nullptr, nullptr, nullptr};
                                    // pointers to user's NU source coords (no alloc)
     std::vector<BIGINT> sortIndices;  // bin-sort permutation of NU points
-    SpreadTileData tiles;             // tile offsets; empty unless tile-binned
+    SpreadTileData tiles;             // tile offsets, written by setpts
 
     // --- Type 3 workspace (set by setpts for type 3 only) ---
     std::array<const TF *, 3> STU{nullptr, nullptr, nullptr};

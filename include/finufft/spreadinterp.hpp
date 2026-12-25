@@ -163,7 +163,7 @@ std::pair<int, int> FINUFFT_PLAN_T<TF>::sort_layout() const noexcept
 // subproblems.
 template<typename TF>
 SpreadSchedule FINUFFT_PLAN_T<TF>::make_schedule(int nthr, int batchSize) const {
-  return spread_schedule(m.tiles, UBIGINT(m.nj), grid_size(), nthr, batchSize);
+  return spread_schedule(m.tiles, sorted(), UBIGINT(m.nj), grid_size(), nthr, batchSize);
 }
 
 template<typename TF>
@@ -172,7 +172,7 @@ void FINUFFT_PLAN_T<TF>::indexSort()
    calls either single- or multi-threaded bin sort, writing reordered index list
    to sortIndices and the cache-tile layout it binned into to tiles. If decided
    not to sort, the identity permutation is written to sortIndices and tiles is
-   left empty.
+   one tile that holds all points.
    The permutation is designed to make RAM access close to contiguous, to
    speed up spreading/interpolation, in the case of disordered NU points.
    Ie, XYZ[0][sortIndices[j]], j=0,..,nj-1, is a good ordering for the
@@ -191,7 +191,7 @@ void FINUFFT_PLAN_T<TF>::indexSort()
                    see finufft_common/spread_opts.h
    Outputs (plan members):
     sortIndices  - a good permutation of NU points. (Preallocated to length nj.)
-    tiles        - the cache-tile layout of the sort; empty if no sort was done.
+    tiles        - the cache-tile layout of the sort; one tile if no sort was done.
 
    Barnett 2017; split out by Melody Shih, Jun 2018. Barnett nthr logic 2024.
    Previous args (M, kx, ky, kz, N1, N2, N3, opts) are now plan members
@@ -207,7 +207,6 @@ void FINUFFT_PLAN_T<TF>::indexSort()
   const UBIGINT M = m.nj;
 
   timer.start();
-  m.tiles.clear();
   // user nthreads overrides the OMP max, without limit
   const int maxnthr =
       m.spopts.nthreads > 0 ? m.spopts.nthreads : MY_OMP_GET_MAX_THREADS();
@@ -215,6 +214,7 @@ void FINUFFT_PLAN_T<TF>::indexSort()
 #pragma omp parallel for num_threads(maxnthr) schedule(static, 1000000)
     for (BIGINT i = 0; i < BIGINT(M); i++) // here omp helps xeon, hinders i7
       m.sortIndices[i] = i;                // the identity permutation
+    m.tiles.starts = {0, BIGINT(M)};       // one tile
     if (m.spopts.debug) printf("\tnot sorted: \t%.3g s\n", timer.elapsedsec());
     return;
   }
@@ -295,7 +295,7 @@ void FINUFFT_PLAN_T<TF>::indexSort()
   sortIndices  - length-nj permutation giving the order in which nonuniform points
             should be processed (produced by indexSort). If no sort was performed,
             contains the identity permutation.
-  tiles        - the tile layout that sort binned into, empty unless tile-binned. The
+  tiles        - the tile layout that sort binned into, one tile if not sorted. The
             subproblems come off its offsets, so it selects the subproblem splitting
             (see spread_schedule).
   nfdim        - grid sizes in x (fastest), y (medium), z (slowest) respectively.
@@ -384,7 +384,7 @@ int FINUFFT_PLAN_T<TF>::spreadSorted(TF *FINUFFT_RESTRICT data_uniform,
   const UBIGINT nb           = bounds.size() - 1;
   if (m.spopts.debug)
     printf("\tcache tiles: %lld subprobs over %lld tiles, cap %lld pts\n", (long long)nb,
-           (long long)(m.tiles.empty() ? 1 : m.tiles.starts.size() - 1),
+           (long long)(m.tiles.starts.size() - 1),
            (long long)sched.points_per_subproblem);
 
   // Dynamic scheduling can put several threads on the same vector, so nb==1 is the only
@@ -494,7 +494,7 @@ int FINUFFT_PLAN_T<TF>::interpSorted(const TF *FINUFFT_RESTRICT data_uniform,
   const auto *kz = m.XYZ[2];
   CNTime timer{};
   const auto ndims     = ndims_from_Ns(N1, N2, N3);
-  const auto N         = N1 * N2 * N3; // output array size
+  const auto N         = N1 * N2 * N3; // input array size
   const auto stride_u  = 2 * N;        // per-vector strides through the batch arrays
   const auto stride_nu = 2 * M;
   auto nthr            = MY_OMP_GET_MAX_THREADS();
@@ -514,7 +514,7 @@ int FINUFFT_PLAN_T<TF>::interpSorted(const TF *FINUFFT_RESTRICT data_uniform,
   const UBIGINT nb           = bounds.size() - 1;
   if (m.spopts.debug)
     printf("\tcache tiles: %lld subprobs over %lld tiles, cap %lld pts\n", (long long)nb,
-           (long long)(m.tiles.empty() ? 1 : m.tiles.starts.size() - 1),
+           (long long)(m.tiles.starts.size() - 1),
            (long long)sched.points_per_subproblem);
 
 #pragma omp parallel num_threads(nthr)

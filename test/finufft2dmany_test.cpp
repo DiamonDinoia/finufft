@@ -10,7 +10,7 @@ const char *help[] = {
     "Tester for FINUFFT in 2d, vectorized, all 3 types, either precision.",
     "",
     "Usage: finufft2dmany_test ntrans Nmodes1 Nmodes2 Nsrc [tol [debug "
-    "[maxbatchsize [spreadsort [upsampfac [errfail]]]]]]",
+    "[maxbatchsize [sort [upsampfac [errfail]]]]]]",
     "\teg:\tfinufft2dmany_test 100 1e2 1e2 1e5 1e-6 1 0 0 0.0 1e-5",
     "\tnotes:\tif errfail present, exit code 1 if consistency error > errfail",
     NULL};
