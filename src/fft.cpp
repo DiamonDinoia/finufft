@@ -61,7 +61,13 @@ public:
   void execute(std::complex<T> *data, bool forward, size_t ax,
                const std::vector<size_t> &lo, const std::vector<size_t> &hi,
                size_t lo2 = 0, size_t hi2 = 0) const {
-    (forward ? fwd_ : bwd_)[ax - 1].execute_bands(data, lo, hi, lo2, hi2, T(1));
+    const auto &p = (forward ? fwd_ : bwd_)[ax - 1];
+    p.execute(data, lo, hi, T(1));
+    if (lo2 == hi2) return;
+    auto band_lo = lo, band_hi = hi;
+    band_lo.back() = lo2;
+    band_hi.back() = hi2;
+    p.execute(data, band_lo, band_hi, T(1));
   }
 
   [[maybe_unused]] static void forget_wisdom() {}
