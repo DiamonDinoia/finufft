@@ -25,10 +25,11 @@ set(FINUFFT_PRECISION_SOURCES
     spreadinterp_3d.cpp
 )
 
-# Plan sources: one TU holds both precisions. FINUFFT_DISPATCH builds these and
-# FINUFFT_PRECISION_SOURCES again for each tier; the rest builds at the floor only.
-set(FINUFFT_PLAN_SOURCES fft.cpp heuristics.cpp)
-set(FINUFFT_COMMON_SOURCES ${FINUFFT_PLAN_SOURCES} c_interface.cpp utils.cpp)
+# Plan code that handles both precisions internally. FINUFFT_DISPATCH builds it and
+# FINUFFT_PRECISION_SOURCES again for each tier.
+set(FINUFFT_TIER_SOURCES fft.cpp heuristics.cpp)
+# Sources compiled once (handle both precisions internally)
+set(FINUFFT_COMMON_SOURCES c_interface.cpp utils.cpp)
 
 if(FINUFFT_BUILD_FORTRAN)
     list(APPEND FINUFFT_COMMON_SOURCES ${PROJECT_SOURCE_DIR}/fortran/finufftfort.cpp)
@@ -71,6 +72,9 @@ function(finufft_apply_compile_settings target)
     if(FINUFFT_USE_DUCC0)
         target_compile_definitions(${target} PRIVATE FINUFFT_USE_DUCC0)
     endif()
+    if(FINUFFT_DISPATCH)
+        target_compile_definitions(${target} PRIVATE FINUFFT_DISPATCH)
+    endif()
     if(FINUFFT_SHARED_LINKING)
         target_compile_definitions(${target} PRIVATE FINUFFT_DLL)
         if(WIN32)
@@ -87,7 +91,7 @@ enable_static_analysis(finufft_f32)
 enable_asan(finufft_f32)
 
 # Main library: double-precision precision sources + common sources + f32 objects
-set(FINUFFT_SOURCES ${FINUFFT_PRECISION_SOURCES} ${FINUFFT_COMMON_SOURCES})
+set(FINUFFT_SOURCES ${FINUFFT_PRECISION_SOURCES} ${FINUFFT_TIER_SOURCES} ${FINUFFT_COMMON_SOURCES})
 
 if(FINUFFT_STATIC_LINKING)
     add_library(finufft STATIC ${FINUFFT_SOURCES})

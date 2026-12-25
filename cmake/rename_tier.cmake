@@ -1,13 +1,13 @@
 # cmake -DNM=<nm> -DOBJCOPY=<objcopy> -DOBJDUMP=<objdump> -DTAG=<tier> -DLIST=<file> -DOUT=<dir>
 #       -P rename_tier.cmake
 # LIST holds one object of the tier per line. Each symbol that a tier object defines, except
-# tier_entry and COFF's @feat.00, gets the prefix finufft_tier_<TAG>_. One map covers all objects
-# of the tier, so a reference follows its definition. The map holds local symbols too: a
-# local COMDAT group signature without the prefix lets the link fold one tier's group into
-# another's. mingw gcc puts each COMDAT in a section <base>$<symbol>, and GNU ld matches
-# COMDATs by the symbol of that section, so the section and its symbol become
-# <base>$finufft_tier_<TAG>_<symbol>. Only GNU objcopy renames COFF sections. Object
-# <dir>/<lib>.dir/<obj> goes to OUT/<lib>.dir/<obj>.
+# tier_entry and COFF's @feat.00, gets the suffix .finufft_tier_<TAG>, which debuggers and
+# profilers demangle like a compiler clone. One map covers all objects of the tier, so a
+# reference follows its definition. The map holds local symbols too: a local COMDAT group
+# signature without the suffix lets the link fold one tier's group into another's. mingw gcc
+# puts each COMDAT in a section <base>$<symbol>, and GNU ld matches COMDATs by the symbol of
+# that section, so the section gets the suffix too. Only GNU objcopy renames COFF sections.
+# Object <dir>/<lib>.dir/<obj> goes to OUT/<lib>.dir/<obj>.
 cmake_minimum_required(VERSION 3.20)
 file(STRINGS "${LIST}" objects)
 # -P (POSIX format, "name type value") is in every nm; --format=just-symbols is not.
@@ -16,14 +16,13 @@ execute_process(COMMAND "${OBJDUMP}" -h ${objects} OUTPUT_VARIABLE heads COMMAND
 if(out MATCHES "[][;]" OR heads MATCHES "[][;]")
     message(FATAL_ERROR "rename_tier: a name holds [, ] or ;, which a CMake list cannot carry")
 endif()
+if(NOT out MATCHES "tier_entry")
+    message(FATAL_ERROR "rename_tier: ${NM} finds no tier_entry in tier ${TAG}. Are its objects LTO bytecode (-flto)?")
+endif()
 string(REGEX REPLACE " [^\n]*" "" out "${out}")
 string(REPLACE "\n" ";" names "${out}")
 list(FILTER names EXCLUDE REGEX ":$|^$|tier_entry|@feat\\.00")
 list(REMOVE_DUPLICATES names)
-list(LENGTH names n)
-if(n EQUAL 0)
-    message(FATAL_ERROR "rename_tier: tier ${TAG} defines no symbol")
-endif()
 # Section headers: "<index> <name> <size> ...". A section symbol (GNU nm lists them for COFF)
 # keeps the name of its section.
 string(REGEX MATCHALL "\n *[0-9]+ +[^ \n]+" sections "${heads}")
@@ -33,16 +32,12 @@ list(REMOVE_ITEM names ${sections})
 set(map "")
 set(args "")
 foreach(s IN LISTS sections)
-    if(s MATCHES "^([^$]+)\\$(.+)$")
-        set(base "${CMAKE_MATCH_1}")
-        set(sym "${CMAKE_MATCH_2}")
-        if(sym IN_LIST names)
-            string(APPEND map "${s} ${base}$finufft_tier_${TAG}_${sym}\n")
-            string(APPEND args "--rename-section\n${s}=${base}$finufft_tier_${TAG}_${sym}\n")
-        endif()
+    if(s MATCHES "^[^$]+\\$(.+)$" AND CMAKE_MATCH_1 IN_LIST names)
+        string(APPEND map "${s} ${s}.finufft_tier_${TAG}\n")
+        string(APPEND args "--rename-section\n${s}=${s}.finufft_tier_${TAG}\n")
     endif()
 endforeach()
-list(TRANSFORM names REPLACE "^.+$" "\\0 finufft_tier_${TAG}_\\0")
+list(TRANSFORM names REPLACE "^.+$" "\\0 \\0.finufft_tier_${TAG}")
 list(JOIN names "\n" symbols)
 file(MAKE_DIRECTORY "${OUT}")
 file(WRITE "${OUT}/map" "${map}${symbols}\n")
@@ -68,7 +63,7 @@ endforeach()
 execute_process(COMMAND "${NM}" --defined-only -P ${renamed} OUTPUT_VARIABLE out COMMAND_ERROR_IS_FATAL ANY)
 string(REGEX REPLACE " [^\n]*" "" out "${out}")
 string(REPLACE "\n" ";" left "${out}")
-list(FILTER left EXCLUDE REGEX ":$|^$|tier_entry|@feat\\.00|^finufft_tier_${TAG}_|\\$finufft_tier_${TAG}_")
+list(FILTER left EXCLUDE REGEX ":$|^$|tier_entry|@feat\\.00|\\.finufft_tier_${TAG}$")
 list(REMOVE_ITEM left ${sections})
 if(left)
     list(SUBLIST left 0 5 left)

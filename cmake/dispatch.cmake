@@ -2,13 +2,13 @@
 # wider tier. At the first makeplan of each precision, src/c_interface.cpp picks the widest
 # tier the CPU runs with xsimd::dispatch; it lists the same tiers as xsimd archs.
 #
-# Third-party code. Header-only libraries (xsimd, poet) build inside the tier sources. FFTW,
-# from the system or from cmake/setupFFTW.cmake, builds once: it checks the CPU before its
-# SIMD codelets run. cmake/setupDUCC.cmake builds ducc0 from its sources with a target of
-# its own and does not use the multiarch build of ducc0. src/fft.cpp, a tier source,
-# includes the ducc0 FFT code, and each x86-64 tier builds it (src/fft.cpp tells why aarch64
-# does not). The ducc0 target holds the remaining ducc0 code at the floor. A new library
-# without its own dispatch goes into a tier source the same way.
+# Third-party code. Header-only libraries (xsimd, poet) build inside the tier sources.
+# FFTW builds once: it checks the CPU before its SIMD codelets run. cmake/setupDUCC.cmake
+# builds ducc0 from its sources with a target of its own and does not use the multiarch
+# build of ducc0. src/fft.cpp, a tier source, includes the ducc0 FFT code, and each x86-64
+# tier builds it (src/fft.cpp tells why aarch64 does not). The ducc0 target holds the
+# remaining ducc0 code at the floor. A new library without its own dispatch goes into a
+# tier source the same way.
 #
 # cmake/toolchain.cmake includes this file for the tier map. src/CMakeLists.txt calls
 # finufft_add_dispatch_tiers() once the finufft target exists.
@@ -40,9 +40,8 @@ endif()
 message(STATUS "FINUFFT_DISPATCH: floor '${FINUFFT_ARCH_FLAGS}', tiers ${FINUFFT_TIERS}")
 
 # Each tier builds the plan sources again with its own flags. cmake/rename_tier.cmake then
-# prefixes every symbol a tier defines, except tier_entry, with finufft_tier_<tag>_, so no
-# inline or template copy (std, xsimd, ducc0 included) of one tier binds to another tier's
-# code.
+# appends .finufft_tier_<tag> to every symbol a tier defines, except tier_entry, so no inline
+# or template copy (std, xsimd, ducc0 included) of one tier binds to another tier's code.
 # One tier runs per process, so the per-tier copies of function-local statics (the FFTW
 # planner mutex) never meet.
 function(finufft_add_dispatch_tiers)
@@ -65,7 +64,7 @@ function(finufft_add_dispatch_tiers)
                 add_library(${lib} OBJECT ${FINUFFT_PRECISION_SOURCES})
                 target_compile_definitions(${lib} PRIVATE FINUFFT_SINGLE)
             else()
-                add_library(${lib} OBJECT ${FINUFFT_PRECISION_SOURCES} ${FINUFFT_PLAN_SOURCES})
+                add_library(${lib} OBJECT ${FINUFFT_PRECISION_SOURCES} ${FINUFFT_TIER_SOURCES})
             endif()
             finufft_apply_compile_settings(${lib})
             enable_asan(${lib})
@@ -101,14 +100,13 @@ function(finufft_add_dispatch_tiers)
         )
         target_sources(finufft PRIVATE ${renamed})
     endforeach()
-    target_compile_definitions(finufft PRIVATE FINUFFT_DISPATCH)
     # A shared library keeps the tier copies of default-visibility names (std templates) out
     # of its exports. A DLL exports only its dllexport names, so it needs nothing.
     if(NOT FINUFFT_STATIC_LINKING)
         if(APPLE)
-            target_link_options(finufft PRIVATE "LINKER:-unexported_symbol,finufft_tier_*")
+            target_link_options(finufft PRIVATE "LINKER:-unexported_symbol,*.finufft_tier_*")
         elseif(NOT WIN32)
-            file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/tiers.map "{ local: finufft_tier_*; };\n")
+            file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/tiers.map "{ local: *.finufft_tier_*; };\n")
             target_link_options(finufft PRIVATE -Wl,--version-script=${CMAKE_CURRENT_BINARY_DIR}/tiers.map)
         endif()
     endif()

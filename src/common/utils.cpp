@@ -13,6 +13,11 @@
 #include <cufinufft/types.hpp>
 #endif
 
+// This file builds at the user's flags only, which must not go above the lowest tier.
+#if defined(FINUFFT_DISPATCH) && (defined(__AVX__) || defined(__ARM_FEATURE_SVE))
+#error "FINUFFT_DISPATCH: CMAKE_CXX_FLAGS or the compiler targets a newer CPU"
+#endif
+
 finufft::exception::~exception() = default;
 
 namespace finufft {

@@ -93,7 +93,8 @@ template<typename TF> struct plan_base {
 };
 
 // Before makeplan there is no plan and no vtable, so each tier hands out its own
-// finufft_makeplan_t through tier_entry.
+// finufft_makeplan_t through tier_entry. It returns a pointer because xsimd::dispatch is
+// noexcept and makeplan throws.
 template<typename TF>
 using makeplan_fn = int (*)(int type, int dim, const BIGINT *n_modes, int iflag,
                             int ntrans, TF tol, plan_base<TF> **pp,
