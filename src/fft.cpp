@@ -44,7 +44,12 @@ public:
   void plan(const std::vector<int> &dims, size_t batchSize, int /*sign*/, int options,
             int nthreads) {
     std::vector<size_t> shape{batchSize};
-    for (int n : dims) shape.push_back(size_t(n));
+    size_t bytes = sizeof(std::complex<T>);
+    for (int n : dims) {
+      shape.push_back(size_t(n));
+      bytes *= size_t(n);
+    }
+    by_row_ = nthreads == 1 && bytes > (size_t(1) << 20);
     // The FFTW_ESTIMATE bit (64, also set in the -1 default) selects the cost model;
     // without it admiral times the candidate routes, as FFTW_MEASURE does.
     const admiral::options o{size_t(nthreads), (options & 64) ? admiral::effort::estimate
@@ -62,12 +67,23 @@ public:
                const std::vector<size_t> &lo, const std::vector<size_t> &hi,
                size_t lo2 = 0, size_t hi2 = 0) const {
     const auto &p = (forward ? fwd_ : bwd_)[ax - 1];
-    p.execute(data, lo, hi, T(1));
-    if (lo2 == hi2) return;
-    auto band_lo = lo, band_hi = hi;
-    band_lo.back() = lo2;
-    band_hi.back() = hi2;
-    p.execute(data, band_lo, band_hi, T(1));
+    if (lo2 == hi2) return p.execute(data, lo, hi, T(1));
+    // A 3D grid larger than the L2 cache takes up to 1.1 times as long with one band
+    // after the other. A smaller grid does not pay for a call per row, and more threads
+    // need all the rows in one parallel call.
+    const size_t row  = lo.size() == 4 ? 3 - ax : 0,
+                 step = by_row_ ? 1 : hi[row] - lo[row];
+    auto from = lo, to = hi;
+    for (size_t r = lo[row]; r < hi[row]; r += step) {
+      from[row]   = r;
+      to[row]     = r + step;
+      from.back() = lo.back();
+      to.back()   = hi.back();
+      p.execute(data, from, to, T(1));
+      from.back() = lo2;
+      to.back()   = hi2;
+      p.execute(data, from, to, T(1));
+    }
   }
 
   [[maybe_unused]] static void forget_wisdom() {}
@@ -76,6 +92,7 @@ public:
 
 private:
   std::vector<admiral::axis_plan<T>> fwd_, bwd_;
+  bool by_row_ = false; // execute() runs both bands of a row before the next row
 };
 
 #else                       // FFTW path
